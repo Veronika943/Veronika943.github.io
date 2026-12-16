@@ -1,12 +1,161 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <title>Простая страница</title>
+  <meta charset="UTF-8">
+  <title>Студенты</title>
+  <style>
+    body { font-family: sans-serif; max-width: 700px; margin: 20px auto; }
+    form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
+    label { font-size: 14px; }
+    input, button { padding: 8px; font-size: 14px; }
+    button { cursor: pointer; }
+    .student { padding: 8px 0; }
+    hr { border: none; border-top: 1px solid #ddd; }
+  </style>
 </head>
 <body>
-    <h1>Привет!</h1>
-    <p>Это мой первый сайт.</p>
-    <button>Нажми меня</button>
+<button id="google-btn">Войти через Google</button>
+<div id="result"></div>
+
+  <!-- ФОРМА -->
+  <form id="student-form">
+    <label>Имя
+      <input type="text" id="name" required>
+    </label>
+    <label>Специальность
+      <input type="text" id="major" required>
+    </label>
+    <label>Год выпуска
+      <input type="number" id="gradYear" required>
+    </label>
+    <button type="submit">Добавить студента</button>
+  </form>
+
+  <!-- ОБЛАСТЬ ОТОБРАЖЕНИЯ -->
+  <div id="student-display">Загрузка...</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js";
+  import { getDatabase, ref, push, set, onValue } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-database.js";
+  import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-analytics.js";
+  import { getAuth, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
+  import { getMessaging, getToken } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-messaging.js";
+
+  const firebaseConfig = {
+  apiKey: "AIzaSyDY_wYz0hyuokr99iqmANseqBMq8KbzhKw",
+  authDomain: "flutter-dbadb.firebaseapp.com",
+  projectId: "flutter-dbadb",
+  storageBucket: "flutter-dbadb.firebasestorage.app",
+  messagingSenderId: "420611874275",
+  appId: "1:420611874275:web:8b2782108cf0b9e556d4d6",
+  measurementId: "G-9Y5RPMQT59"
+};
+
+  // Инициализация сервисов Firebase
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const database = getDatabase(app); 
+  const messaging = getMessaging(app);
+  getAnalytics(app);
+
+  const provider = new GoogleAuthProvider();
+  const studentsRef = ref(database, 'students');
+
+  // Функция для запроса разрешения и сохранения FCM токена
+  async function requestPermissionAndGetToken(user) {
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        console.warn('Доступ к уведомлениям отклонен.');
+        return;
+      }
+
+      await navigator.serviceWorker.register('./firebase-messaging-sw.js');
+      const registration = await navigator.serviceWorker.ready;
+
+      if (registration.active?.state !== 'activated') {
+        console.warn('SW ещё не активирован, состояние:', registration.active?.state);
+        return;
+      }
+
+      const currentToken = await getToken(messaging, {
+        vapidKey: 'BLXSNldR_a0rE5WagI10P3ErxHM_x_78_HG9Y_DYA8eBzNkXmFGAG35YJ3V9mHI3V5TSF3pMtpRfUa7B697Z-l8',
+        serviceWorkerRegistration: registration
+      });
+
+      if (currentToken && user) {
+          console.log(currentToken);
+        const tokenRef = ref(database, 'fcm_tokens/' + user.uid);
+        await set(tokenRef, {
+          token: currentToken,
+          email: user.email,
+          updatedAt: Date.now()
+        });
+        console.log('FCM Токен получен и записан:', currentToken);
+      }
+    } catch (error) {
+      console.error('Ошибка при получении токена:', error);
+    }
+  }
+  
+  // Авторизация
+  document.getElementById("google-btn").addEventListener("click", () => {
+    signInWithPopup(auth, provider)
+      .then((result) => {
+        document.getElementById("result").textContent = "Вошёл: " + result.user.email;
+        requestPermissionAndGetToken(result.user);
+      })
+      .catch((error) => {
+        document.getElementById("result").textContent = "Ошибка: " + error.message;
+      });
+  });
+
+  // Отправка формы (Добавление студента)
+  const form = document.getElementById('student-form');
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+
+    const name = document.getElementById('name').value.trim();
+    const major = document.getElementById('major').value.trim();
+    const gradYear = Number(document.getElementById('gradYear').value);
+
+    if (!name || !major || !gradYear) return;
+
+    const newStudentRef = push(studentsRef);
+    set(newStudentRef, { name, major, gradYear })
+      .then(() => {
+        form.reset();
+        console.log("Insert success!");
+      })
+      .catch((error) => {
+        console.error("Database write error:", error);
+        alert("Не удалось сохранить: " + error.message);
+      });
+  });
+
+  // Слушатель изменений в Realtime Database
+  const displayElement = document.getElementById('student-display');
+  onValue(studentsRef, (snapshot) => {
+    const data = snapshot.val();
+    if (!data) {
+      displayElement.textContent = "Студентов нет.";
+      return;
+    }
+
+    const html = Object.entries(data).map(([key, s]) => `
+      <div class="student">
+        <p><strong>Имя:</strong> ${s.name ?? '-'}</p>
+        <p><strong>Специальность:</strong> ${s.major ?? '-'}</p>
+        <p><strong>Год выпуска:</strong> ${s.gradYear ?? '-'}</p>
+      </div>
+      <hr>
+    `).join('');
+
+    displayElement.innerHTML = html;
+  }, (error) => {
+    console.error("Ошибка чтения:", error);
+    displayElement.textContent = "Ошибка загрузки данных.";
+  });
+</script>
 </body>
 </html>

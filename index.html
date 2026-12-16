@@ -4,157 +4,108 @@
   <meta charset="UTF-8">
   <title>Студенты</title>
   <style>
-    body { font-family: sans-serif; max-width: 700px; margin: 20px auto; }
-    form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
-    label { font-size: 14px; }
+    body { font-family: sans-serif; max-width: 600px; margin: 20px auto; }
+    form { display: flex; flex-direction: column; gap: 8px; margin: 20px 0; }
     input, button { padding: 8px; font-size: 14px; }
     button { cursor: pointer; }
-    .student { padding: 8px 0; }
-    hr { border: none; border-top: 1px solid #ddd; }
+    .student { padding: 8px 0; border-bottom: 1px solid #ddd; }
   </style>
 </head>
 <body>
-<button id="google-btn">Войти через Google</button>
-<div id="result"></div>
+  <button id="google-btn">Войти через Google</button>
+  <button id="logout-btn" style="display:none;">Выйти</button>
+  <div id="result">Загрузка состояния авторизации...</div>
 
-  <!-- ФОРМА -->
+  <!-- ФОРМА ДОБАВЛЕНИЯ -->
   <form id="student-form">
-    <label>Имя
-      <input type="text" id="name" required>
-    </label>
-    <label>Специальность
-      <input type="text" id="major" required>
-    </label>
-    <label>Год выпуска
-      <input type="number" id="gradYear" required>
-    </label>
+    <input type="text" id="name" placeholder="Имя" required>
+    <input type="text" id="major" placeholder="Специальность" required>
+    <input type="number" id="gradYear" placeholder="Год выпуска" required>
     <button type="submit">Добавить студента</button>
   </form>
 
-  <!-- ОБЛАСТЬ ОТОБРАЖЕНИЯ -->
-  <div id="student-display">Загрузка...</div>
+  <!-- ВЫВОД ДАННЫХ -->
+  <div id="student-display">Загрузка базы данных...</div>
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js";
   import { getDatabase, ref, push, set, onValue } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-database.js";
   import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-analytics.js";
-  import { getAuth, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
+  import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
   import { getMessaging, getToken } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-messaging.js";
 
-  const firebaseConfig = {
-  apiKey: "AIzaSyDY_wYz0hyuokr99iqmANseqBMq8KbzhKw",
-  authDomain: "flutter-dbadb.firebaseapp.com",
-  projectId: "flutter-dbadb",
-  storageBucket: "flutter-dbadb.firebasestorage.app",
-  messagingSenderId: "420611874275",
-  appId: "1:420611874275:web:8b2782108cf0b9e556d4d6",
-  measurementId: "G-9Y5RPMQT59"
-};
+  const config = {
+    apiKey: "AIzaSyBxPdG50W4MM50znuNXeN2GZmKchn6cRn4",
+    authDomain: "college-6310c.firebaseapp.com",
+    databaseURL: "https://college-6310c-default-rtdb.firebaseio.com",
+    projectId: "college-6310c",
+    storageBucket: "college-6310c.firebasestorage.app",
+    messagingSenderId: "25474168630",
+    appId: "1:25474168630:web:968c7e83aeee3bb389a597",
+    measurementId: "G-Z50WP322MK"
+  };
 
-  // Инициализация сервисов Firebase
-  const app = initializeApp(firebaseConfig);
-  const auth = getAuth(app);
-  const database = getDatabase(app); 
-  const messaging = getMessaging(app);
+  // Инициализация
+  const app = initializeApp(config);
+  const auth = getAuth(app), db = getDatabase(app), messaging = getMessaging(app);
   getAnalytics(app);
 
-  const provider = new GoogleAuthProvider();
-  const studentsRef = ref(database, 'students');
+  const provider = new GoogleAuthProvider(), studentsRef = ref(db, 'students');
+  const googleBtn = document.getElementById("google-btn"), logoutBtn = document.getElementById("logout-btn");
+  const resultDiv = document.getElementById("result"), form = document.getElementById('student-form');
 
-  // Функция для запроса разрешения и сохранения FCM токена
-  async function requestPermissionAndGetToken(user) {
+  // Получение FCM-токена
+  async function getFCMToken(user) {
     try {
-      const permission = await Notification.requestPermission();
-      if (permission !== 'granted') {
-        console.warn('Доступ к уведомлениям отклонен.');
-        return;
-      }
+      if (await Notification.requestPermission() !== 'granted') return;
+      const reg = await navigator.serviceWorker.register('./firebase-messaging-sw.js');
+      await navigator.serviceWorker.ready; // Гарантирует активацию Service Worker
 
-      await navigator.serviceWorker.register('./firebase-messaging-sw.js');
-      const registration = await navigator.serviceWorker.ready;
-
-      if (registration.active?.state !== 'activated') {
-        console.warn('SW ещё не активирован, состояние:', registration.active?.state);
-        return;
-      }
-
-      const currentToken = await getToken(messaging, {
-        vapidKey: 'BLXSNldR_a0rE5WagI10P3ErxHM_x_78_HG9Y_DYA8eBzNkXmFGAG35YJ3V9mHI3V5TSF3pMtpRfUa7B697Z-l8',
-        serviceWorkerRegistration: registration
+      const token = await getToken(messaging, {
+        vapidKey: 'BBmgGDvzr2nWpJHmyxcANCmZzYJf59Jmjp4qHMB-oF3q_3Up6fuoliOGaed27kZfN4X9LX6TjGJaCcEnHfSxVu0',
+        serviceWorkerRegistration: reg
       });
-
-      if (currentToken && user) {
-          console.log(currentToken);
-        const tokenRef = ref(database, 'fcm_tokens/' + user.uid);
-        await set(tokenRef, {
-          token: currentToken,
-          email: user.email,
-          updatedAt: Date.now()
-        });
-        console.log('FCM Токен получен и записан:', currentToken);
+      
+      if (token) {
+        await set(ref(db, `fcm_tokens/${user.uid}`), { token, email: user.email, updatedAt: Date.now() });
+        console.log('FCM токен сохранен!');
       }
-    } catch (error) {
-      console.error('Ошибка при получении токена:', error);
-    }
+    } catch (e) { console.error('Ошибка FCM:', e); }
   }
-  
-  // Авторизация
-  document.getElementById("google-btn").addEventListener("click", () => {
-    signInWithPopup(auth, provider)
-      .then((result) => {
-        document.getElementById("result").textContent = "Вошёл: " + result.user.email;
-        requestPermissionAndGetToken(result.user);
-      })
-      .catch((error) => {
-        document.getElementById("result").textContent = "Ошибка: " + error.message;
-      });
-  });
 
-  // Отправка формы (Добавление студента)
-  const form = document.getElementById('student-form');
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-
-    const name = document.getElementById('name').value.trim();
-    const major = document.getElementById('major').value.trim();
-    const gradYear = Number(document.getElementById('gradYear').value);
-
-    if (!name || !major || !gradYear) return;
-
-    const newStudentRef = push(studentsRef);
-    set(newStudentRef, { name, major, gradYear })
-      .then(() => {
-        form.reset();
-        console.log("Insert success!");
-      })
-      .catch((error) => {
-        console.error("Database write error:", error);
-        alert("Не удалось сохранить: " + error.message);
-      });
-  });
-
-  // Слушатель изменений в Realtime Database
-  const displayElement = document.getElementById('student-display');
-  onValue(studentsRef, (snapshot) => {
-    const data = snapshot.val();
-    if (!data) {
-      displayElement.textContent = "Студентов нет.";
-      return;
+  // Реактивное состояние UI
+  onAuthStateChanged(auth, (user) => {
+    if (user) {
+      googleBtn.style.display = "none"; logoutBtn.style.display = "inline";
+      resultDiv.textContent = `Вошёл как: ${user.email}`;
+      getFCMToken(user);
+    } else {
+      googleBtn.style.display = "inline"; logoutBtn.style.display = "none";
+      resultDiv.textContent = "Вы не авторизованы.";
     }
+  });
 
-    const html = Object.entries(data).map(([key, s]) => `
+  googleBtn.onclick = () => signInWithPopup(auth, provider).catch(e => resultDiv.textContent = e.message);
+  logoutBtn.onclick = () => signOut(auth);
+
+  // Сохранение студента
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const name = document.getElementById('name').value.trim(), major = document.getElementById('major').value.trim(), gradYear = Number(document.getElementById('gradYear').value);
+    if (name && major && gradYear) {
+      set(push(studentsRef), { name, major, gradYear }).then(() => form.reset());
+    }
+  };
+
+  // Вывод списка
+  onValue(studentsRef, (snap) => {
+    const data = snap.val();
+    document.getElementById('student-display').innerHTML = data ? Object.entries(data).map(([_, s]) => `
       <div class="student">
-        <p><strong>Имя:</strong> ${s.name ?? '-'}</p>
-        <p><strong>Специальность:</strong> ${s.major ?? '-'}</p>
-        <p><strong>Год выпуска:</strong> ${s.gradYear ?? '-'}</p>
-      </div>
-      <hr>
-    `).join('');
-
-    displayElement.innerHTML = html;
-  }, (error) => {
-    console.error("Ошибка чтения:", error);
-    displayElement.textContent = "Ошибка загрузки данных.";
+        <p><strong>Имя:</strong> ${s.name}</p>
+        <p><strong>Специальность:</strong> ${s.major}</p>
+        <p><strong>Выпуск:</strong> ${s.gradYear}</p>
+      </div>`).join('') : "Студентов нет.";
   });
 </script>
 </body>

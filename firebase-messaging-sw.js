@@ -4,13 +4,14 @@ importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-com
 
 // Конфигурация вашего проекта
 const firebaseConfig = {
- apiKey: "AIzaSyDY_wYz0hyuokr99iqmANseqBMq8KbzhKw",
+  apiKey: "AIzaSyDY_wYz0hyuokr99iqmANseqBMq8KbzhKw",
   authDomain: "flutter-dbadb.firebaseapp.com",
+  databaseURL: "https://flutter-dbadb-default-rtdb.firebaseio.com",
   projectId: "flutter-dbadb",
   storageBucket: "flutter-dbadb.firebasestorage.app",
   messagingSenderId: "420611874275",
-  appId: "1:420611874275:web:8b2782108cf0b9e556d4d6",
-  measurementId: "G-9Y5RPMQT59"
+  appId: "1:420611874275:web:82835d8dc8af8f8756d4d6",
+  measurementId: "G-ZMBLH48E1N"
 };
 
 // Инициализируем Firebase внутри воркера
